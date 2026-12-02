@@ -476,7 +476,7 @@ body.lay-right #tb{right:14px}
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
 <script>
 var SRC="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
-var PUB=1,EDIT=false,K="gblog2",SB="https://cwrzimglfghqmvxfiqib.supabase.co",KEY="sb_publishable_0K6zX-dwBCThetd-iLSCuw_ge0Tnox7",dirty={},pins={},admin=null,ed=false,cur=null,T=null,D=JSON.parse(document.getElementById("data").textContent);
+var PUB=1,EDIT=false,K="gblog2",SB="https://cwrzimglfghqmvxfiqib.supabase.co",KEY="sb_publishable_0K6zX-dwBCThetd-iLSCuw_ge0Tnox7",dirty={},syncBusy=0,pins={},admin=null,ed=false,cur=null,T=null,D=JSON.parse(document.getElementById("data").textContent);
 var TH={melinda:{e:["</>","{ }","git","fn()","=>","0101","npm"]},solomon:{e:[]},juliana:{e:["Style","Couture","Design","Shoot","Black","White"]},irene:{e:[]},juliet:{e:[]},moses:{e:[],bars:26}};
 function $(s){return document.querySelector(s)}function $$(s){return Array.prototype.slice.call(document.querySelectorAll(s))}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
@@ -486,7 +486,7 @@ if(PUB&&!EDIT)document.body.classList.add("notools");
 function rpc(fn,body){return fetch(SB+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify(body||{})}).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(x){}if(!r.ok)throw new Error((j&&j.message)||"Request failed");return j})})}
 function pinFor(k){return pins[k]||admin}
 var st;
-function push(){Object.keys(dirty).forEach(function(k){var pin=pinFor(k);if(!pin)return;delete dirty[k];rpc("gblog_save_profile",{p_key:k,p_pin:pin,p_data:D[k]}).then(function(){msg("Saved")}).catch(function(e){dirty[k]=1;msg(e.message||"Could not save")})})}
+function push(){Object.keys(dirty).forEach(function(k){var pin=pinFor(k);if(!pin)return;delete dirty[k];syncBusy++;rpc("gblog_save_profile",{p_key:k,p_pin:pin,p_data:D[k]}).then(function(){msg("Saved")}).catch(function(e){dirty[k]=1;msg(e.message||"Could not save")}).finally(function(){syncBusy=Math.max(0,syncBusy-1)})})}
 function save(){dirty[cur||"_site"]=1;clearTimeout(st);st=setTimeout(push,1200)}
 function ph(el,u){if(u){el.style.backgroundImage="url("+u+")";el.classList.add("has")}else{el.style.backgroundImage="";el.classList.remove("has")}}
 function home(){document.body.classList.remove("lay-bottom","lay-right");var g="",s=D._site,k,p;for(k in D){if(k[0]=="_")continue;p=D[k];g+='<a class="m" href="#'+k+'" data-L="av" data-k="'+k+'" style="--c:'+p.color+'"><span class="av'+(p.photo?" has":"")+'" style="'+(p.photo?"background-image:url("+p.photo+")":"")+'">'+esc(p.name[0]||"?")+'</span><b>'+esc(p.name)+"</b></a>"}
@@ -552,7 +552,24 @@ if(x=="rh")s.hero="";else if(x=="ap")s.posts.push({tag:"Topic",title:"Post title
 save();home()},true);
 if(window.Lenis){window.lenis=new Lenis({lerp:.12});(function raf(t){lenis.raf(t);requestAnimationFrame(raf)})(0)}
 route();
-rpc("gblog_get_profiles").then(function(o){if(!o||typeof o!="object")return;for(var k in o){if(o[k]&&typeof o[k]=="object")D[k]=o[k]}norm();if(!ed)route()}).catch(function(){});
+function applyServerProfiles(o){
+ if(typeof o=="string"){try{o=JSON.parse(o)}catch(x){return false}}
+ if(!o||typeof o!="object")return false;
+ if(o.profiles&&typeof o.profiles=="object")o=o.profiles;
+ else if(o.data&&typeof o.data=="object")o=o.data;
+ var incoming={};
+ if(Array.isArray(o)){o.forEach(function(row){if(!row||typeof row!="object")return;var k=row.p_key||row.key||row.profile_key;var v=row.p_data||row.profile||row.data;if(k&&v&&typeof v=="object")incoming[k]=v})}
+ else{Object.keys(o).forEach(function(k){var v=o[k];if(v&&typeof v=="object"){if(v.p_data&&typeof v.p_data=="object")incoming[v.p_key||k]=v.p_data;else incoming[k]=v}})}
+ var changed=false;
+ Object.keys(incoming).forEach(function(k){if(D[k]&&k[0]!=="_"&&JSON.stringify(D[k])!==JSON.stringify(incoming[k])){D[k]=incoming[k];changed=true}});
+ if(changed){norm();if(cur)render(cur);else home()}
+ return true;
+}
+function loadProfiles(){if(ed||syncBusy||Object.keys(dirty).length)return;rpc("gblog_get_profiles").then(function(o){if(!ed&&!syncBusy&&!Object.keys(dirty).length)applyServerProfiles(o)}).catch(function(){});}
+loadProfiles();
+window.setInterval(loadProfiles,15000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)loadProfiles()});
+addEventListener("focus",loadProfiles);
 addEventListener("pagehide",push);
 </script>
 </body></html>
